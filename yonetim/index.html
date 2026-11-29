@@ -242,7 +242,7 @@ button.daha{display:block;width:100%;margin:10px 0;padding:10px;border-radius:10
 <script src="personel-haftalik.js?v=20261019assist1"></script>
 <link rel="stylesheet" href="bayi-merkezi.css?v=20261114aktarim1">
 <script src="bayi-merkezi.js?v=20261114aktarim1"></script>
-<script src="guvenli-oturum.js?v=20261130session3" integrity="sha384-5HVYZ8pPW0TT/qSWol9MJPnOCMLMB1BEFuiw3PJn+IQ0zJekms2wUk0Do/1ZWBJO" crossorigin="anonymous"></script>
+<script src="guvenli-oturum.js?v=20261130session4" integrity="sha384-rjD1ze1ObhwnP7VkasZX2tzHCQqDTTSc+AMLHgWtlan2vLT06sddEYlKNDdECNDO" crossorigin="anonymous"></script>
 <script>
 // #05 (2026-10-11): başka sitenin çerçevesinde açılırsa panel gösterilmez (clickjacking).
 if(window.top===window.self){document.getElementById('cerceve-kilidi')?.remove();}else{try{window.top.location=window.location.href;}catch(_){}}
@@ -261,7 +261,9 @@ window.puffyPanelOturum=puffyPanelOturum;
 const sb = supabase.createClient(SB_URL, SB_KEY, { global:{fetch:puffyPanelOturum.fetch}, auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true, flowType:'pkce' } });
 ['pointerdown','keydown','wheel','touchstart'].forEach(ev=>addEventListener(ev,e=>puffyPanelOturum.touch(e),{passive:true}));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')puffyPanelOturum.check().catch(()=>{});});
-addEventListener('offline',()=>{if(panelSession)puffyPanelOturum.lock('PANEL_CONNECTION_LOST');});
+let offlineLockTimer=null;
+addEventListener('offline',()=>{if(!panelSession)return;clearTimeout(offlineLockTimer);offlineLockTimer=setTimeout(()=>{if(panelSession&&!navigator.onLine)puffyPanelOturum.lock('PANEL_CONNECTION_LOST');},5000);});
+addEventListener('online',()=>{clearTimeout(offlineLockTimer);if(panelSession)puffyPanelOturum.check().catch(()=>{});});
 window.PuffyHata?.wrap(sb);
 // 2026-10-10 (Hakan: "Şikayetler hep Yükleniyor…"): supabase-js 2.57 sorgu nesnesinin yalnız then'i var, catch'i yok.
 // sb.rpc(...).catch(...) kalıbı (Şikayetler, Shorts, şikayet kararı) TypeError verip sayfayı "Yükleniyor…"da bırakıyordu.

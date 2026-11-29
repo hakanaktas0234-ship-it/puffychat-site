@@ -2,7 +2,7 @@
 (function(root){
   'use strict';
   const KEY='puffy_panel_binding_v1', LOCK='puffy_panel_locked_v1';
-  const IDLE=15*60*1000, TICK=30000, TIMEOUT=8000;
+  const IDLE=15*60*1000, TICK=30000, TIMEOUT=8000, API_TIMEOUT=25000;
   const SESSION_ERRORS=/PANEL_SESSION_|NOT_AUTHENTICATED|MFA_REQUIRED|NOT_AUTHORIZED|ACCESS_VERIFICATION_REQUIRED/;
   const RPC='/rest/v1/rpc/yonetim_guvenli_oturum_';
   class Session {
@@ -64,7 +64,8 @@
       if(this.key)headers.set('x-puffy-panel-key',this.key);
       const c=new AbortController(),source=init?.signal||(typeof input==='object'?input.signal:undefined);
       const abort=()=>c.abort();if(source?.aborted)c.abort();else source?.addEventListener('abort',abort,{once:true});
-      this.inflight.add(c);const timer=setTimeout(()=>c.abort(),TIMEOUT);
+      const reqTimeout=bootstrap?TIMEOUT:API_TIMEOUT;
+      this.inflight.add(c);const timer=setTimeout(()=>c.abort(),reqTimeout);
       try{
         const r=await this.request(input,{...init,headers,signal:c.signal});
         if(!bootstrap&&version!==this.epoch)throw new Error('STALE_SESSION');
@@ -85,13 +86,14 @@
         }
         return r;
       }catch(e){
-        if(this.active&&!closing&&version===this.epoch){
+        if(this.active&&!closing&&version===this.epoch&&!source?.aborted){
           if(u.pathname===RPC+'kontrol'){
             if(!this.kontrolFailedThisCheck){this.kontrolFailedThisCheck=true;this.transientFails++;}
-            if(this.transientFails>=3)this.lock('PANEL_CONNECTION_LOST');
           }else{
-            this.lock('PANEL_CONNECTION_LOST');
+            this.transientFails++;
           }
+          if(this.transientFails>=3)this.lock('PANEL_CONNECTION_LOST');
+          else if(u.pathname!==RPC+'kontrol')this.schedule(5000);
         }
         throw e;
       }finally{clearTimeout(timer);source?.removeEventListener('abort',abort);this.inflight.delete(c);}
