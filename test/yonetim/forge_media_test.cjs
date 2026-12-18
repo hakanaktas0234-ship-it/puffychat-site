@@ -16,12 +16,12 @@ async function fixture(){
  const client={rpc:async(name,args)=>{
    calls.push(name);
    if(name==='forge_media_status')return {data:{active,expires:'2026-12-20T00:00:00Z'}};
-   assert.equal(name,'yonetim_forge_media_lease');
+   assert.ok(['yonetim_forge_media_lease','yonetim_forge_media_lease_30d'].includes(name));
    active=args.p_worker!==null;
    return {data:active?{id:'ok'}:{revoked:true}};
  }};
  await window.PuffyForgeMedia({querySelector:()=>({before(){}})},client,()=>true);
- return {window,client,calls,grant:el['[data-grant]'],stop:el['[data-stop]'],check:el['[data-check]']};
+ return {window,client,calls,month:el['[data-month]'],grant:el['[data-grant]'],stop:el['[data-stop]'],check:el['[data-check]']};
 }
 test('Açılış salt okunur, açık izin ve iptal sunucudan doğrulanır',async()=>{
  const {calls,grant,stop}=await fixture();
@@ -35,4 +35,20 @@ test('Vazgeçme ve bağlantı kaybında yetki tekrarlanmaz',async()=>{
  window.confirm=()=>false;await grant.onclick();assert.equal(calls.length,1);
  window.confirm=()=>true;client.rpc=async()=>{throw Error('offline')};
  await grant.onclick();assert.ok(stop.disabled && grant.disabled && !check.disabled);
+});
+
+test('30 gün yalnız açık seçimle başlar, aynı iptal ile kapanır', async()=>{
+ const {window,month,grant,calls,stop}=await fixture();
+ await grant.onclick();
+ assert.equal(calls[1],'yonetim_forge_media_lease');
+ assert.equal(month.disabled,false);
+ window.confirm=()=>false;
+ await month.onclick();
+ assert.equal(calls.length,3);
+ window.confirm=()=>true;
+ await month.onclick();
+ assert.equal(calls[3],'yonetim_forge_media_lease_30d');
+ assert.equal(stop.disabled,false);
+ await stop.onclick();
+ assert.equal(stop.disabled,true);
 });
