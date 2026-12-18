@@ -2,6 +2,12 @@
 (() => {
   'use strict';
   const mediaTypes=new Set(['profil_foto','oda_kapagi','oda_temasi','short','call_host_foto']);
+  let support=new Map();
+  const labels={kritik:'Kritik destek',destek:'Müşteri desteği',basvuru:'Başvuru',incele:'İncelenecek',kurumsal:'Kurumsal',arsiv:'Otomatik ileti'};
+  function quiet(r){
+    const m=r.key==='destek'&&support.get(r.id);
+    return m&&(!m.guncel||['arsiv','kurumsal'].includes(m.grup));
+  }
   let completed=new Set(), bannerIds=new Set();
   let ctx, options, storageKey, preferenceKey, records=[], cursor=null, audio, lastTone=0;
   let sound=false, volume=0.45, storageOK=true, connection='Bağlanıyor', pending=0;
@@ -99,7 +105,7 @@
     if(window.PuffyPush){const token=generation;window.PuffyPush.durum().then(d=>{if(token===generation&&ctx){pushText=d.metin;$('#approval-events [data-notice="push"]').textContent=d.acik?'Bu cihazda kapat':'Panel kapalıyken de bildir';renderStatus();}}).catch(()=>{});}
   }
   function stop(){
-    completed.clear();bannerIds.clear();generation++;arming=false;document.removeEventListener('pointerdown',armAudio);document.removeEventListener('keydown',armAudio);document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',keyboard);window.removeEventListener('focus',onFocus);window.removeEventListener('storage',onStorage);
+    support.clear();completed.clear();bannerIds.clear();generation++;arming=false;document.removeEventListener('pointerdown',armAudio);document.removeEventListener('keydown',armAudio);document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',keyboard);window.removeEventListener('focus',onFocus);window.removeEventListener('storage',onStorage);
     if(audio){audio.close().catch(()=>{});audio=null;}
     $('#approval-bell-wrap')?.remove();$('#approval-alert')?.remove();ctx=null;storageKey=null;preferenceKey=null;records=[];cursor=null;
   }
@@ -121,7 +127,7 @@
     switch(button.dataset.notice){
       case 'pending':toggle(false);break;
       case 'close':toggle(false);$('#approval-bell').focus();break;
-      case 'read-all':markRead(records.filter(r=>!r.read&&!completed.has(r.id)).map(r=>r.id));break;
+      case 'read-all':markRead(records.filter(r=>!r.read&&!completed.has(r.id)&&!quiet(r)).map(r=>r.id));break;
       case 'test':await play(true);renderStatus();break;
       case 'push':{
         // #11: panel kapalıyken bu cihaza bildirim (içeriksiz; metni service worker yazar).
@@ -174,6 +180,22 @@
   async function syncMedia(batch){
     if(!ctx?.rpc)return;
     const c=ctx,token=generation;
+    if(c.caps?.admin&&options.allowed('destek')){
+      const ids=new Set(records.filter(r=>r.key==='destek').map(r=>r.id));
+      for(const row of batch.rows||[])if(row.tur==='destek'&&validId(String(row.id)))ids.add(String(row.id));
+      const next=new Map(),all=[...ids];
+      try{
+        for(let i=0;i<all.length;i+=300){
+          const rows=await c.rpc('yonetim_destek_bildirimleri',{p_ids:all.slice(i,i+300)});
+          if(token!==generation||ctx!==c)return;
+          for(const m of rows)if(ids.has(m.id)&&typeof m.guncel==='boolean'&&Object.hasOwn(labels,m.grup))next.set(m.id,m);
+        }
+      }catch{if(token!==generation||ctx!==c)return;next.clear();}
+      support=next;
+      for(const r of records)if(quiet(r))bannerIds.delete(r.id);
+      if(!bannerIds.size)$('#approval-alert')?.remove();
+      render();
+    }
     const ids=new Set(records.filter(r=>mediaTypes.has(r.key)).map(r=>r.id));
     for(const row of batch.rows||[]){
       if(mediaTypes.has(row.tur)&&options.allowed(row.tur)&&validId(String(row.id)))ids.add(String(row.id));
@@ -201,7 +223,7 @@
     save();render();
     if(batch.bootstrap===true)return;
     // #12: birikmiş olaylar birkaç sayfada gelir; tek özet uyarısı son sayfada çıkar.
-    const unseen=fresh.filter(r=>!r.read&&!completed.has(r.id));alertCount+=unseen.length;if(unseen.length&&!alertKey)alertKey=unseen[0].key;
+    const unseen=fresh.filter(r=>!r.read&&!completed.has(r.id)&&!quiet(r));alertCount+=unseen.length;if(unseen.length&&!alertKey)alertKey=unseen[0].key;
     if(batch.more===true||!alertCount)return;
     bannerIds=new Set(unseen.map(r=>r.id));
     const total=alertCount,firstKey=alertKey;alertCount=0;alertKey=null;
@@ -218,15 +240,17 @@
   }
   function render(){
     if(!ctx)return;
-    const active=records.filter(r=>!completed.has(r.id));
+    const active=records.filter(r=>!completed.has(r.id)&&!quiet(r));
     const history=records.filter(r=>completed.has(r.id));
     const unread=active.filter(r=>!r.read).length;
     $('#approval-total').textContent=pending>99?'99+':String(pending);
     $('#approval-bell').classList.toggle('has-unread',pending>0);
     $('#approval-bell').setAttribute('aria-label',pending+' karar bekliyor, '+unread+' okunmamış bildirim');
     $('#notice-unread').textContent=unread+' okunmamış';$('#notice-pending').textContent=pending+' karar bekliyor →';
-    $('#notice-list').innerHTML=active.length?active.map(r=>`<a class="notice-item ${r.read?'':'is-unread'}" data-event="${r.id}" href="${options.path(r.key,r)}"><span class="notice-dot" aria-hidden="true"></span><span><strong>${ctx.esc(options.label(r.key))}</strong><small>${ctx.esc(ctx.date(r.at))} · ${r.read?'Okundu':'Yeni başvuru'}</small></span><span aria-hidden="true">↗</span></a>`).join(''):'<div class="notice-empty"><strong>Yeni bildirim yok</strong><p>Yeni başvurular burada birikir. Bekleyen işleri Onaylar bölümünden inceleyebilirsin.</p></div>';
-    if(history.length)$('#notice-list').innerHTML+=`<details class="notice-history"><summary>Sonuçlanan medya (${history.length})</summary>${history.map(r=>`<div class="notice-item"><span></span><span><strong>${ctx.esc(options.label(r.key))}</strong><small>${ctx.esc(ctx.date(r.at))} · Sonuçlandı</small></span></div>`).join('')}</details>`;
+    $('#notice-list').innerHTML=active.length?active.map(r=>`<a class="notice-item ${r.read?'':'is-unread'}" data-event="${r.id}" href="${options.path(r.key,r)}"><span class="notice-dot" aria-hidden="true"></span><span><strong>${ctx.esc(labels[support.get(r.id)?.grup]||options.label(r.key))}</strong><small>${ctx.esc(ctx.date(r.at))} · ${r.read?'Okundu':'Yeni başvuru'}</small></span><span aria-hidden="true">↗</span></a>`).join(''):'<div class="notice-empty"><strong>Yeni bildirim yok</strong><p>Yeni başvurular burada birikir. Bekleyen işleri Onaylar bölümünden inceleyebilirsin.</p></div>';
+    const earlier=records.filter(quiet);
+    if(earlier.length)$('#notice-list').innerHTML+='<details class="notice-history"><summary>Kurumsal, otomatik ve geçmiş destek bildirimleri ('+earlier.length+')</summary>'+earlier.map(r=>'<a class="notice-item" data-event="'+r.id+'" href="'+options.path(r.key,r)+'">'+ctx.esc(labels[support.get(r.id).grup])+' · '+ctx.esc(ctx.date(r.at))+'</a>').join('')+'</details>';
+    if(history.length)$('#notice-list').innerHTML+=`<details class="notice-history"><summary>Sonuçlanan medya (${history.length})</summary>${history.map(r=>`<div class="notice-item"><span></span><span><strong>${ctx.esc(labels[support.get(r.id)?.grup]||options.label(r.key))}</strong><small>${ctx.esc(ctx.date(r.at))} · Sonuçlandı</small></span></div>`).join('')}</details>`;
     $('#approval-events [data-notice="read-all"]').disabled=!unread;
     document.title=(unread?'('+unread+') ':'')+'Puffy Yönetim';renderStatus();
   }

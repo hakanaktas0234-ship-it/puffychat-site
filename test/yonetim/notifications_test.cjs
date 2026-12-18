@@ -73,3 +73,16 @@ test('Sonuçlanan fotoğraf ayrılır, şikâyet ve bekleyen kapak okunmadı kal
  api.accept(batch);
  assert.equal(h.el('#notice-unread').textContent,'3 okunmamış');
 });
+
+test('Destek geçmişi okunmuş sayılmaz, belirsiz talepler görünür',async()=>{
+ const h=harness(),api=h.api,calls=[];
+ api.init({caps:{admin:true},user:{id:'a'},esc:String,date:String,rpc:async k=>{
+  calls.push(k);
+  return k==='yonetim_destek_bildirimleri'?['destek','destek','arsiv','kurumsal','incele'].map((grup,i)=>({id:String(i+1),grup,guncel:i>0})):{rows:[]};
+ }},{keys:['destek'],allowed:()=>true,label:String,path:()=>'#destek'});
+ const batch={bootstrap:true,cursor:'6',rows:Array.from({length:6},(_,i)=>({id:String(i+1),tur:'destek',created_at:new Date().toISOString()}))};
+ await api.syncMedia(batch);api.accept(batch);
+ assert.equal(h.el('#notice-unread').textContent,'3 okunmamış');
+ assert.match(h.el('#notice-list').innerHTML,/İncelenecek/);
+ assert.ok(!calls.includes('yonetim_bildirim_okundu_isaretle'));
+});
