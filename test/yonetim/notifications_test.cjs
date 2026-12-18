@@ -51,3 +51,25 @@ test('İlk açılış geçmişi görünür ama eski kayıtlar ses ve masaüstü 
 test('Eski yanıt cursoru geriye çekemez ve arşivden düşen olay yeniden bildirilmez',()=>{
  const h=harness();h.init('a');for(let i=1;i<=110;i++)h.api.accept(h.batch(String(i)));h.api.accept(h.batch('1'));assert.equal(h.api.getCursor(),'110');assert.equal(h.el('#notice-unread').textContent,'100 okunmamış');
 });
+
+test('Sonuçlanan fotoğraf ayrılır, şikâyet ve bekleyen kapak okunmadı kalır',async()=>{
+ const h=harness(),api=h.api;
+ const calls=[];
+ const ctx={user:{id:'a'},esc:String,date:String,rpc:async(k,p)=>{
+   calls.push(k);
+   if(k==='yonetim_medya_sonuclari'){assert.equal(p.p_ids.slice().sort().join(','),'2,3');return ['2','1'];}
+   return {rows:[]};
+ }};
+ const opts={keys:['sikayet','profil_foto','oda_kapagi'],allowed:()=>true,label:k=>k,path:k=>'#'+k};
+ api.init(ctx,opts);
+ const batch={bootstrap:true,cursor:'3',rows:['sikayet','profil_foto','oda_kapagi'].map((tur,i)=>({id:String(i+1),tur,created_at:new Date().toISOString()}))};
+ api.accept(batch);
+ await api.syncMedia({rows:[]});
+ assert.equal(h.el('#notice-unread').textContent,'2 okunmamış');
+ assert.match(h.el('#notice-list').innerHTML,/Sonuçlanan medya \(1\)/);
+ assert.doesNotMatch(h.el('#notice-list').innerHTML,/data-event="2"/);
+ assert.ok(!calls.includes('yonetim_bildirim_okundu_isaretle'));
+ api.init({...ctx,user:{id:'b'}},opts);
+ api.accept(batch);
+ assert.equal(h.el('#notice-unread').textContent,'3 okunmamış');
+});

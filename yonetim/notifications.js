@@ -1,6 +1,8 @@
 /* Yöneticiye özel, bu tarayıcıda saklanan başvuru bildirimleri. */
 (() => {
   'use strict';
+  const mediaTypes=new Set(['profil_foto','oda_kapagi','oda_temasi','short','call_host_foto']);
+  let completed=new Set(), bannerIds=new Set();
   let ctx, options, storageKey, preferenceKey, records=[], cursor=null, audio, lastTone=0;
   let sound=false, volume=0.45, storageOK=true, connection='Bağlanıyor', pending=0;
   let arming=false,alertCount=0,alertKey=null,lastSync=0,pushText='';
@@ -97,7 +99,7 @@
     if(window.PuffyPush){const token=generation;window.PuffyPush.durum().then(d=>{if(token===generation&&ctx){pushText=d.metin;$('#approval-events [data-notice="push"]').textContent=d.acik?'Bu cihazda kapat':'Panel kapalıyken de bildir';renderStatus();}}).catch(()=>{});}
   }
   function stop(){
-    generation++;arming=false;document.removeEventListener('pointerdown',armAudio);document.removeEventListener('keydown',armAudio);document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',keyboard);window.removeEventListener('focus',onFocus);window.removeEventListener('storage',onStorage);
+    completed.clear();bannerIds.clear();generation++;arming=false;document.removeEventListener('pointerdown',armAudio);document.removeEventListener('keydown',armAudio);document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',keyboard);window.removeEventListener('focus',onFocus);window.removeEventListener('storage',onStorage);
     if(audio){audio.close().catch(()=>{});audio=null;}
     $('#approval-bell-wrap')?.remove();$('#approval-alert')?.remove();ctx=null;storageKey=null;preferenceKey=null;records=[];cursor=null;
   }
@@ -119,7 +121,7 @@
     switch(button.dataset.notice){
       case 'pending':toggle(false);break;
       case 'close':toggle(false);$('#approval-bell').focus();break;
-      case 'read-all':markRead(records.filter(r=>!r.read).map(r=>r.id));break;
+      case 'read-all':markRead(records.filter(r=>!r.read&&!completed.has(r.id)).map(r=>r.id));break;
       case 'test':await play(true);renderStatus();break;
       case 'push':{
         // #11: panel kapalıyken bu cihaza bildirim (içeriksiz; metni service worker yazar).
@@ -169,6 +171,27 @@
     }catch{if(token===generation)audioState='Ses çalınamadı. Tarayıcı ve cihaz ses ayarlarını kontrol et.';}
     if(token===generation)renderStatus();
   }
+  async function syncMedia(batch){
+    if(!ctx?.rpc)return;
+    const c=ctx,token=generation;
+    const ids=new Set(records.filter(r=>mediaTypes.has(r.key)).map(r=>r.id));
+    for(const row of batch.rows||[]){
+      if(mediaTypes.has(row.tur)&&options.allowed(row.tur)&&validId(String(row.id)))ids.add(String(row.id));
+    }
+    if(!ids.size)return;
+    const result=new Set(),all=[...ids];
+    for(let i=0;i<all.length;i+=300){
+      const rows=await c.rpc('yonetim_medya_sonuclari',{p_ids:all.slice(i,i+300)});
+      if(token!==generation||ctx!==c)return;
+      if(!Array.isArray(rows))throw Error('INVALID_MEDIA_STATUS');
+      for(const id of rows)if(ids.has(String(id)))result.add(String(id));
+    }
+    completed=result;
+    if(bannerIds.size&&[...bannerIds].every(id=>completed.has(id))){
+      $('#approval-alert')?.remove();bannerIds.clear();
+    }
+    render();
+  }
   function accept(batch){
     if(!ctx)return;
     const seen=new Set(records.map(r=>r.id)),fresh=[];
@@ -178,8 +201,9 @@
     save();render();
     if(batch.bootstrap===true)return;
     // #12: birikmiş olaylar birkaç sayfada gelir; tek özet uyarısı son sayfada çıkar.
-    const unseen=fresh.filter(r=>!r.read);alertCount+=unseen.length;if(unseen.length&&!alertKey)alertKey=unseen[0].key;
+    const unseen=fresh.filter(r=>!r.read&&!completed.has(r.id));alertCount+=unseen.length;if(unseen.length&&!alertKey)alertKey=unseen[0].key;
     if(batch.more===true||!alertCount)return;
+    bannerIds=new Set(unseen.map(r=>r.id));
     const total=alertCount,firstKey=alertKey;alertCount=0;alertKey=null;
     const text=total===1?options.label(firstKey):total+' yeni başvuru';
     $('#approval-alert')?.remove();
@@ -194,12 +218,15 @@
   }
   function render(){
     if(!ctx)return;
-    const unread=records.filter(r=>!r.read).length;
+    const active=records.filter(r=>!completed.has(r.id));
+    const history=records.filter(r=>completed.has(r.id));
+    const unread=active.filter(r=>!r.read).length;
     $('#approval-total').textContent=pending>99?'99+':String(pending);
     $('#approval-bell').classList.toggle('has-unread',pending>0);
     $('#approval-bell').setAttribute('aria-label',pending+' karar bekliyor, '+unread+' okunmamış bildirim');
     $('#notice-unread').textContent=unread+' okunmamış';$('#notice-pending').textContent=pending+' karar bekliyor →';
-    $('#notice-list').innerHTML=records.length?records.map(r=>`<a class="notice-item ${r.read?'':'is-unread'}" data-event="${r.id}" href="${options.path(r.key,r)}"><span class="notice-dot" aria-hidden="true"></span><span><strong>${ctx.esc(options.label(r.key))}</strong><small>${ctx.esc(ctx.date(r.at))} · ${r.read?'Okundu':'Yeni başvuru'}</small></span><span aria-hidden="true">↗</span></a>`).join(''):'<div class="notice-empty"><strong>Yeni bildirim yok</strong><p>Yeni başvurular burada birikir. Bekleyen işleri Onaylar bölümünden inceleyebilirsin.</p></div>';
+    $('#notice-list').innerHTML=active.length?active.map(r=>`<a class="notice-item ${r.read?'':'is-unread'}" data-event="${r.id}" href="${options.path(r.key,r)}"><span class="notice-dot" aria-hidden="true"></span><span><strong>${ctx.esc(options.label(r.key))}</strong><small>${ctx.esc(ctx.date(r.at))} · ${r.read?'Okundu':'Yeni başvuru'}</small></span><span aria-hidden="true">↗</span></a>`).join(''):'<div class="notice-empty"><strong>Yeni bildirim yok</strong><p>Yeni başvurular burada birikir. Bekleyen işleri Onaylar bölümünden inceleyebilirsin.</p></div>';
+    if(history.length)$('#notice-list').innerHTML+=`<details class="notice-history"><summary>Sonuçlanan medya (${history.length})</summary>${history.map(r=>`<div class="notice-item"><span></span><span><strong>${ctx.esc(options.label(r.key))}</strong><small>${ctx.esc(ctx.date(r.at))} · Sonuçlandı</small></span></div>`).join('')}</details>`;
     $('#approval-events [data-notice="read-all"]').disabled=!unread;
     document.title=(unread?'('+unread+') ':'')+'Puffy Yönetim';renderStatus();
   }
@@ -219,5 +246,5 @@
   }
   function status(text){connection=text;renderStatus();}
   function setPending(n){pending=n;render();}
-  window.PuffyNotifications={init,stop,accept,status,setPending,getCursor:()=>cursor};
+  window.PuffyNotifications={init,stop,accept,syncMedia,status,setPending,getCursor:()=>cursor};
 })();
