@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net 'sha256-4bP5IVOaORd2kAvdC7kT2WvAj2oNV6pJrITCKxYn45o='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://rjdddbwotczhagdulwco.supabase.co wss://rjdddbwotczhagdulwco.supabase.co https://rtc.puffychat.com wss://rtc.puffychat.com https://*.livekit.cloud wss://*.livekit.cloud https://*.zego.im wss://*.zego.im https://*.zegocloud.com wss://*.zegocloud.com https://*.coolzcloud.com wss://*.coolzcloud.com https://*.coolbcloud.com wss://*.coolbcloud.com https://*.cooldcloud.com wss://*.cooldcloud.com https://*.coolfcloud.com wss://*.coolfcloud.com https://*.coolgcloud.com wss://*.coolgcloud.com; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; worker-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net 'sha256-QRRsimACXiNXBpEUCfgIZRZnp6UovX+JT5avVmDLtxQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https://rjdddbwotczhagdulwco.supabase.co wss://rjdddbwotczhagdulwco.supabase.co https://rtc.puffychat.com wss://rtc.puffychat.com https://*.livekit.cloud wss://*.livekit.cloud https://*.zego.im wss://*.zego.im https://*.zegocloud.com wss://*.zegocloud.com https://*.coolzcloud.com wss://*.coolzcloud.com https://*.coolbcloud.com wss://*.coolbcloud.com https://*.cooldcloud.com wss://*.cooldcloud.com https://*.coolfcloud.com wss://*.coolfcloud.com https://*.coolgcloud.com wss://*.coolgcloud.com; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; worker-src 'self' blob:">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Puffy Yönetim</title>
@@ -188,12 +188,13 @@ button.daha{display:block;width:100%;margin:10px 0;padding:10px;border-radius:10
 <script src="hata-izleme.js?v=20261012rapor"></script>
 <script src="push.js?v=20261012rapor2"></script>
 <script src="yan-hesap.js?v=20261022device1"></script>
-<script src="destek.js?v=20261218desk1"></script>
+<script src="destek.js?v=20261218cozum3"></script>
 <script src="oda-dinle.js?v=20261115rtc1"></script>
 <script src="guvenilirlik.js?v=20261008audit6"></script>
 <script src="phase2.js?v=20261008audit6"></script>
 <script src="phase3.js?v=20261008audit6"></script>
-<script src="moderasyon.js?v=20261012rapor"></script>
+<script src="sikayet-cozum-takip.js?v=20261218cozum3"></script>
+<script src="moderasyon.js?v=20261218cozum1"></script>
 <script src="odemeler.js?v=20261012rapor"></script>
 <link rel="stylesheet" href="notifications.css?v=20261012notice3">
 <script src="notifications.js?v=20261218desk1"></script>
@@ -244,6 +245,7 @@ button.daha{display:block;width:100%;margin:10px 0;padding:10px;border-radius:10
 <script src="bayi-merkezi.js?v=20261114aktarim1"></script>
 <script src="guvenli-oturum.js?v=20261130session4" integrity="sha384-rjD1ze1ObhwnP7VkasZX2tzHCQqDTTSc+AMLHgWtlan2vLT06sddEYlKNDdECNDO" crossorigin="anonymous"></script>
 <script src="forge-media.js?v=20261218month"></script>
+<script src="forge-complaint.js?v=20261218cozum3"></script>
 <script>
 // #05 (2026-10-11): başka sitenin çerçevesinde açılırsa panel gösterilmez (clickjacking).
 if(window.top===window.self){document.getElementById('cerceve-kilidi')?.remove();}else{try{window.top.location=window.location.href;}catch(_){}}
@@ -450,7 +452,9 @@ function guvenlikDugmesi(){
     d.querySelector('[data-security-logout]').onclick=()=>{d.close();return cikis();};
     if(panelCaps.owner){
       const version=puffyPanelOturum.epoch;
-      window.PuffyForgeMedia?.(d, sb, () => d.isConnected && panelCaps.owner && puffyPanelOturum.active && version===puffyPanelOturum.epoch);
+      const okOwner=()=>d.isConnected&&panelCaps.owner&&puffyPanelOturum.active&&version===puffyPanelOturum.epoch;
+      window.PuffyForgeMedia?.(d, sb, okOwner);
+      window.PuffyForgeComplaint?.(d, sb, okOwner);
       const {data,error}=await sb.rpc('yonetim_guvenli_mfa_bekleyenler');
       if(!d.isConnected||version!==puffyPanelOturum.epoch)return;
       if(error){d.querySelector('[role=alert]').textContent=guvenlikMesaji(error.message);return;}
