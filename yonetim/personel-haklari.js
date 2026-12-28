@@ -69,19 +69,57 @@
     const pendingKey='puffy-personel-role:'+c.user.id;
     function pending() {try{return JSON.parse(sessionStorage.getItem(pendingKey)||'null');}catch{return null;}}
     function pendingUI(){const p=pending();$('[data-pending-role]').innerHTML=p?'<section class="panel"><h3>Sonucu doğrulanacak rol işlemi</h3><p>Yeni bir rol işlemi açmadan önce önceki isteğin sonucunu doğrula.</p><button data-resume>İşlemi incele</button></section>':'';if(p)$('[data-resume]').onclick=()=>edit(p.person,p);}
+    const excludedIds = new Set(["520e9a16-a703-4c60-95c2-8308e759811d", "0ce5c6e7-db56-4958-9463-14f32dd208d4"]);
+    function autoRights(userId, roles) {
+      const excluded = excludedIds.has(userId);
+      const hasPaid = roles.includes('admin') || roles.includes('asistan');
+      return {
+        salary: excluded ? 'KAPSAM DIŞI (1000/1989)' : (hasPaid ? 'AKTİF (Pazar 10.00)' : 'KAPALI'),
+        vip: excluded ? 'Kapsam dışı (1000/1989)' : (hasPaid ? 'Aktif (satın alınmış VIP korunur)' : 'Pasif (satın alınmış VIP korunur)'),
+        badge: 'Seçilen role otomatik bağlı',
+      };
+    }
+    function confirmChange(person, prevRoles, nextRoles, displayId, reason, rights) {
+      return new Promise(resolve => {
+        const formatRoles = list => list.length ? list.map(r => esc(c.roleName(r))).join(', ') : 'Rol yok';
+        const d = dialog(c, 'Değişikliği onayla',
+          `<div class="personel-review-total"><strong class="personel-name">${esc(displayName(person.nickname))}</strong><span class="personel-id">ID ${esc(person.display_id)}</span></div>` +
+          `<div class="personel-recipients">` +
+          `<div><span>Mevcut roller</span><strong>${formatRoles(prevRoles)}</strong></div>` +
+          `<div><span>Yeni roller</span><strong>${formatRoles(nextRoles)}</strong></div>` +
+          `<div><span>Görev ID’si</span><strong>${displayId ? esc(displayId) : 'Değişiklik yok / kaldırılacak'}</strong></div>` +
+          `</div>` +
+          `<div class="personel-principles">` +
+          `<div><strong>Haftalık 500.000 Coin (Otomatik Ödeme)</strong><span>${esc(rights.salary)}</span></div>` +
+          `<div><strong>Görev VIP 4</strong><span>${esc(rights.vip)}</span></div>` +
+          `<div><strong>Rozet &amp; Çerçeve</strong><span>${esc(rights.badge)}</span></div>` +
+          `</div>` +
+          `<p><strong>İşlem nedeni:</strong> ${esc(reason)}</p>` +
+          `<div class="dialog-actions"><button type="button" data-back>Geri dön</button><button type="submit" class="primary">Evet, onayla ve kaydet</button></div>`);
+        let done = false;
+        const finish = val => { if (done) return; done = true; resolve(val); };
+        d.querySelector('[data-back]').onclick = () => { finish(false); d.close(); };
+        d.querySelector('form').onsubmit = e => { e.preventDefault(); finish(true); d.close(); };
+        d.addEventListener('close', () => finish(false));
+      });
+    }
     function edit(person,resume=null) {
       if(!resume&&pending()){c.toast('Önce bekleyen rol işlemini doğrula.');$('[data-pending-role]').scrollIntoView();return;}
-      const d=dialog(c,'Görev ve haklar',`<p class="personel-name">${esc(displayName(person.nickname))} <span class="personel-id">ID ${esc(person.display_id)}</span></p><div class="personel-role-grid">${[0,1,2].map(i=>`<label>${i+1}. rol<select name="role${i}"><option value="">Rol yok</option>${c.roles.map(r=>`<option value="${esc(r)}" ${person.roles[i]===r?'selected':''}>${esc(c.roleName(r))}</option>`).join('')}</select></label>`).join('')}</div><label>Görev ID’si<input name="display_id" type="number" min="1000" max="1999" step="1" value="${esc(person.gorev_id||'')}" placeholder="İsteğe bağlı · 1000 veya 1001–1999"></label><p class="note">1000: Müşteri hizmetleri. 1001–1999: seçtiğin personel rolü; Asistan da olabilir. ID vermek Admin rolü veya yetki vermez. Admin ve Asistan görevleri görev boyunca VIP 4 verir. 1000 ve 1989 hesapları kapsam dışıdır; Asistan rolü kendi yetkisini ve çerçevesini korur. Admin rolü kaldırılınca Admin hakları sona erer. Son personel rolü kaldırılınca görev ID’si geri alınır; satın alınmış VIP devam eder.</p><label>İşlem nedeni<input name="reason" minlength="3" maxlength="300" required></label><p data-summary class="personel-total"></p><button class="primary" type="submit">Görev değişikliğini kaydet</button>`);
+      const d=dialog(c,'Görev ve haklar',`<p class="personel-name">${esc(displayName(person.nickname))} <span class="personel-id">ID ${esc(person.display_id)}</span></p><div class="personel-role-grid">${[0,1,2].map(i=>`<label>${i+1}. rol<select name="role${i}"><option value="">Rol yok</option>${c.roles.map(r=>`<option value="${esc(r)}" ${person.roles[i]===r?'selected':''}>${esc(c.roleName(r))}</option>`).join('')}</select></label>`).join('')}</div><label>Görev ID’si<input name="display_id" type="number" min="1000" max="1999" step="1" value="${esc(person.gorev_id||'')}" placeholder="İsteğe bağlı · 1000 veya 1001–1999"></label><p class="note">1000: Müşteri hizmetleri. 1001–1999: seçtiğin personel rolü; Asistan da olabilir. ID vermek Admin rolü veya yetki vermez. Admin ve Asistan görevleri görev boyunca VIP 4 verir. 1000 ve 1989 hesapları kapsam dışıdır; Asistan rolü kendi yetkisini ve çerçevesini korur. Admin rolü kaldırılınca Admin hakları sona erer. Son personel rolü kaldırılınca görev ID’si geri alınır; satın alınmış VIP devam eder.</p><label>İşlem nedeni<input name="reason" minlength="3" maxlength="300" required></label><div data-summary class="personel-total"></div><button class="primary" type="submit">Görev değişikliğini kaydet</button>`);
       const f=d.querySelector('form');let request=resume?.request||null,busy=false;
       const freeze=()=>{f.querySelectorAll('input,select').forEach(el=>el.disabled=true);f.querySelector('[type=submit]').textContent='Aynı isteğin sonucunu doğrula';};
       if(resume){[0,1,2].forEach(i=>f.elements['role'+i].value=request.p_roles[i]||'');f.elements.display_id.value=request.p_display_id||'';f.elements.reason.value=request.p_reason;freeze();}
-      function summary(){const roles=[0,1,2].map(i=>f.elements['role'+i].value);const id=f.elements.display_id;if(person.gorev_id&&((person.gorev_id!=='1000'&&!roles.some(r=>['asistan','bd','sunucu','customer_service','official','admin','manager','super_admin'].includes(r)))||(person.gorev_id==='1000'&&!roles.includes('customer_service'))))id.value='';const excluded=["520e9a16-a703-4c60-95c2-8308e759811d", "0ce5c6e7-db56-4958-9463-14f32dd208d4"].includes(person.user_id);d.querySelector('[data-summary]').textContent=!excluded&&(roles.includes('admin')||roles.includes('asistan'))?'Görev boyunca VIP 4 aktif olacak. Çerçeve seçilen role göre verilir; Asistan rolü Admin yetkisi vermez.':excluded?'Bu hesap görev VIP programı dışında. Seçilen rollerin kendi yetkileri ve çerçeveleri korunur.':'Görev VIP’si aktif olmayacak. Satın alınmış VIP hakları korunur.';}
+      function summary(){const roles=[0,1,2].map(i=>f.elements['role'+i].value).filter(Boolean);const id=f.elements.display_id;if(person.gorev_id&&((person.gorev_id!=='1000'&&!roles.some(r=>['asistan','bd','sunucu','customer_service','official','admin','manager','super_admin'].includes(r)))||(person.gorev_id==='1000'&&!roles.includes('customer_service'))))id.value='';const rights=autoRights(person.user_id,roles);d.querySelector('[data-summary]').innerHTML=`<strong>Otomatik haklar:</strong><br>• Haftalık 500.000 Coin: <strong>${esc(rights.salary)}</strong><br>• Görev VIP 4: <strong>${esc(rights.vip)}</strong><br>• Rozet &amp; Çerçeve: <strong>${esc(rights.badge)}</strong>`;}
       f.querySelectorAll('select').forEach(el=>el.onchange=summary);summary();
       d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
       f.onsubmit=async e=>{e.preventDefault();if(busy||!live(c,d))return;
         const out=d.querySelector('[data-error]');out.textContent='';
         if(!request){const roles=[0,1,2].map(i=>f.elements['role'+i].value).filter(Boolean);if(new Set(roles).size!==roles.length){out.textContent='Aynı rolü iki kez seçemezsin.';return;}
-          request={p_user:person.user_id,p_expected_roles:person.roles,p_roles:roles,p_display_id:f.elements.display_id.value?Number(f.elements.display_id.value):null,p_reason:f.elements.reason.value.trim(),p_request_id:crypto.randomUUID()};
+          const nextDisplayId=f.elements.display_id.value?Number(f.elements.display_id.value):null;
+          const reasonText=f.elements.reason.value.trim();
+          const confirmed=await confirmChange(person,person.roles,roles,nextDisplayId,reasonText,autoRights(person.user_id,roles));
+          if(!confirmed||!live(c,d))return;
+          request={p_user:person.user_id,p_expected_roles:person.roles,p_roles:roles,p_display_id:nextDisplayId,p_reason:reasonText,p_request_id:crypto.randomUUID()};
           try{sessionStorage.setItem(pendingKey,JSON.stringify({person,request}));}catch{request=null;out.textContent='İşlem kurtarma kaydı saklanamadı. Tarayıcı depolamasını kontrol et.';return;}freeze();pendingUI();
         }
         busy=true;f.querySelectorAll('button').forEach(b=>b.disabled=true);
